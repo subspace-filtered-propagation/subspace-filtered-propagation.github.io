@@ -1,0 +1,116 @@
+"""Export the paper's experiment results to assets/js/data.js for the website.
+
+Usage:  python tools/export_data.py /path/to/subspace-filtered-propagation/exp/results
+
+Every number shown on the site comes from these files (the JSON outputs of the
+experiment scripts in the code repository), so nothing is typed by hand.
+"""
+import json
+import math
+import os
+import statistics as st
+import sys
+
+RES = sys.argv[1] if len(sys.argv) > 1 else "exp/results"
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "js", "data.js")
+
+
+def load(name):
+    with open(os.path.join(RES, name)) as f:
+        return json.load(f)
+
+
+def r4(x):
+    """Round to 4 significant digits (keeps the file small, plots unchanged)."""
+    if x is None:
+        return None
+    if x == 0 or not math.isfinite(x):
+        return 0
+    return float(f"{x:.4g}")
+
+
+# ------------------------------------------------------------------- VGG-16
+e2 = load("e2.json")
+CIN = [3, 64, 64, 128, 128, 256, 256, 256, 512, 512, 512, 512, 512]
+COUT = [64, 64, 128, 128, 256, 256, 256, 512, 512, 512, 512, 512, 512]
+POOL = {2, 4, 7, 10, 13}
+FIELDS = {  # site name: key in e2.json rows
+    "rank": "rank", "rd": "rd_ratio", "gamma": "gamma", "g": "gain",
+    "kappa": "kappa", "kbar": "kappa_bar", "c": "c_conv", "theta": "theta",
+    "an": "alpha_naive", "af": "alpha_filtered", "dt": "delta_rel",
+    "dp": "delta_plain", "eps": "err_rel", "b4": "bound_filtered",
+    "b1": "bound_naive", "E": "kyfan", "support": "relu_support_clean",
+}
+vgg = {
+    "layers": [{"l": i + 1, "cin": CIN[i], "cout": COUT[i], "pool": (i + 1) in POOL,
+                "N": CIN[i] * 9} for i in range(13)],
+    "gammaOrig": [r4(x) for x in e2["gamma_orig"]],
+    "nCalib": e2["n_calib"],
+    "runs": {},
+}
+for rho, by_m in e2["by_rho"].items():
+    vgg["runs"][rho] = {}
+    for meth, R in by_m.items():
+        rows = R["rows"]
+        run = {k: [r4(r[src]) if r[src] is not None else None for r in rows]
+               for k, src in FIELDS.items()}
+        held = R["heldout"]
+        run["held"] = [r4(st.mean(h[i]["err_rel"] for h in held)) for i in range(len(rows))]
+        run["heldFinal"] = [r4(h[-1]["err_rel"]) for h in held]
+        run["paramRatio"] = r4(R["param_ratio"])
+        vgg["runs"][rho][meth] = run
+
+# ------------------------------------------- alignment on transformer layers
+e5 = load("e5.json")
+PRETTY = {"Qwen/Qwen2.5-0.5B": "Qwen2.5-0.5B",
+          "meta-llama/Llama-3.2-1B-Instruct": "Llama-3.2-1B-Instruct"}
+KINDS = ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj", "self_attn.o_proj",
+         "mlp.gate_proj", "mlp.up_proj", "mlp.down_proj"]
+llm_align = {"kinds": ["query", "key", "value", "output", "gate", "up", "down"]}
+for m, by_rho in e5["models"].items():
+    # one [mu, block, kind] triple per compressed matrix; mu = kbar^2 / (r/N)
+    llm_align[PRETTY[m]] = {rho: [[r4(r["kbar2"] / r["rd_ratio"]), r["block"], KINDS.index(r["name"])]
+                                  for r in rows]
+                           for rho, rows in by_rho.items()}
+
+# ------------------------------------------------------- ResNets and LLMs
+e3 = load("e3.json")
+RN = {"resnet18": "ResNet-18", "resnet34": "ResNet-34", "resnet50": "ResNet-50"}
+resnet = {RN[m]: {"dense": r4(v["baseline_top1"]),
+                  "runs": [{"rho": r["rho"], "scheme": r["scheme"], "method": r["method"],
+                            "v": r4(r["top1"]), "gmean": r4(r["gain_mean"]),
+                            "gmax": r4(r["gain_max"])} for r in v["runs"]]}
+          for m, v in e3["models"].items()}
+e4 = load("e4.json")
+llm = {PRETTY[m]: {"dense": r4(v["baseline_ppl"]),
+                   "runs": [{"rho": r["rho"], "scheme": r["scheme"], "method": r["method"],
+                             "v": r4(r["ppl"]), "gmean": r4(r["gain_mean"]),
+                             "gmax": r4(r["gain_max"])} for r in v["runs"]]}
+       for m, v in e4["models"].items()}
+
+
+def comp_run(d, model, rho, key):
+    for r in d["models"][model]["runs"]:
+        if r["rho"] == rho and r["scheme"] == "compensated":
+            return {"v": r4(r[key]), "gmean": r4(r["gain_mean"]), "gmax": r4(r["gain_max"])}
+    raise KeyError((model, rho))
+
+
+damping = {
+    "resnet18": [dict(tau="1e-6", **comp_run(e3, "resnet18", 0.4, "top1")),
+                 dict(tau="1e-4", **comp_run(load("e3_ridge_1e-4.json"), "resnet18", 0.4, "top1")),
+                 dict(tau="1e-2", **comp_run(load("e3_ridge_1e-2.json"), "resnet18", 0.4, "top1"))],
+    "qwen": [dict(tau="1e-6", **comp_run(e4, "Qwen/Qwen2.5-0.5B", 0.9, "ppl")),
+             dict(tau="1e-4", **comp_run(load("e4_ridge_1e-4.json"), "Qwen/Qwen2.5-0.5B", 0.9, "ppl")),
+             dict(tau="1e-2", **comp_run(load("e4_ridge_1e-2.json"), "Qwen/Qwen2.5-0.5B", 0.9, "ppl"))],
+}
+
+data = {"vgg": vgg, "llmAlign": llm_align, "resnet": resnet, "llm": llm, "damping": damping}
+with open(OUT, "w") as f:
+    f.write("/* Generated by tools/export_data.py from the experiment results of\n"
+            "   https://github.com/vantienpham/subspace-filtered-propagation (exp/results).\n"
+            "   Do not edit by hand. */\n")
+    f.write("window.SFP_DATA = ")
+    json.dump(data, f, separators=(",", ":"))
+    f.write(";\n")
+print("wrote", os.path.normpath(OUT), os.path.getsize(OUT), "bytes")

@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subspace-Filtered Error Propagation</title>
+<meta name="description" content="Why deep low-rank compressed networks do not blow up: a rank-r layer only transmits the part of an incoming error inside its r-dimensional input subspace, and ReLU erases the error on inactive units. IEEE Signal Processing Letters, 2026.">
+<meta name="author" content="Van Tien Pham">
+<link rel="canonical" href="https://subspace-filtered-propagation.github.io/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Subspace-Filtered Error Propagation in Deep Low-Rank Compressed Networks">
+<meta property="og:description" content="The textbook bound allows a relative error of 5.6 × 10^11 on a compressed VGG-16; the measured error is 0.53. Counting subspace filtering and ReLU gating brings the bound within 3.3 times the truth.">
+<meta property="og:url" content="https://subspace-filtered-propagation.github.io/">
+<meta property="og:image" content="https://subspace-filtered-propagation.github.io/assets/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="citation_title" content="Subspace-Filtered Error Propagation in Deep Low-Rank Compressed Networks">
+<meta name="citation_author" content="Pham, Van Tien">
+<meta name="citation_journal_title" content="IEEE Signal Processing Letters">
+<meta name="citation_volume" content="33">
+<meta name="citation_firstpage" content="4416">
+<meta name="citation_lastpage" content="4420">
+<meta name="citation_publication_date" content="2026">
+<meta name="citation_doi" content="10.1109/LSP.2026.3749562">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/sofia-sans-condensed.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><span class="brand-long">Subspace-filtered propagation</span><span class="brand-short">Subspace filtering</span></a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#problem">Problem</a>
+      <a href="#filters">Two filters</a>
+      <a href="#theory">Theory</a>
+      <a href="#vgg">VGG-16</a>
+      <a href="#estimator">Estimator</a>
+      <a href="#calibration">Calibration</a>
+      <a href="#cite">Cite</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn small" href="https://ieeexplore.ieee.org/document/11770301">Paper</a>
+      <a class="btn small ghost" href="https://github.com/vantienpham/subspace-filtered-propagation">Code</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ================================================================ hero -->
+<section class="band hero" id="top">
+  <div class="wrap">
+    <div class="hero-head">
+      <div>
+        <h1>Subspace-Filtered Error Propagation in Deep <span class="nowrap">Low-Rank</span> Compressed Networks</h1>
+        <p class="byline"><a href="https://orcid.org/0000-0003-3890-7188">Van Tien Pham</a>, Faculty of Information Technology, Ton Duc Thang University, Ho Chi Minh City, Vietnam</p>
+        <p class="venue"><cite>IEEE Signal Processing Letters</cite>, vol. 33, pp. 4416–4420, 2026</p>
+      </div>
+      <div class="hero-actions">
+        <a class="btn" href="https://ieeexplore.ieee.org/document/11770301">Read the paper</a>
+        <a class="btn ghost" href="https://github.com/vantienpham/subspace-filtered-propagation">Code and results</a>
+        <a class="btn ghost" href="#cite">Cite</a>
+      </div>
+    </div>
+    <div class="hero-chart">
+      <div class="fig" id="hero-fig"></div>
+      <div class="hero-note" id="hero-note">
+        <p class="lede">Compress every convolution of VGG-16 to half its parameters, and the textbook bound allows a relative error of 5.6&nbsp;×&nbsp;10<sup>11</sup> at the last layer. The measured error is 0.53. A rank-<i>r</i> layer only reads <i>r</i> of its <i>N</i> input directions, and ReLU erases the error on inactive units. Counting both gives a bound of 1.77, within 3.3 times the truth.</p>
+        <ul class="legend" aria-label="Legend">
+          <li><svg class="key" viewBox="0 0 26 12" aria-hidden="true"><rect x="1" y="1" width="24" height="10" rx="1" fill="var(--verm)"/></svg>Lipschitz bound, Eq. (1)</li>
+          <li><svg class="key" viewBox="0 0 26 12" aria-hidden="true"><line x1="1" x2="25" y1="6" y2="6" stroke="var(--cobalt)" stroke-width="3"/></svg>bound of Theorem 1</li>
+          <li><svg class="key" viewBox="0 0 26 12" aria-hidden="true"><line x1="1" x2="25" y1="6" y2="6" stroke="var(--ink)" stroke-width="2"/></svg>measured error</li>
+        </ul>
+      </div>
+    </div>
+    <p class="hero-cap">Relative error at the output of each convolution layer of VGG-16, compressed with the covariance-weighted estimator at half the parameters (log scale; hover for values).</p>
+  </div>
+</section>
+
+<!-- ================================================================ key figures -->
+<section class="band facts" aria-label="Key figures">
+  <div class="wrap facts-grid">
+    <div class="fact"><p class="num">14.4 → 0.91</p><p>Mean amplification per layer on VGG-16: the worst case, against the factors actually measured.</p></div>
+    <div class="fact"><p class="num">3.3×</p><p>The bound over the measured error at layer 13. The Lipschitz bound is 10<sup>12</sup> times too large.</p></div>
+    <div class="fact"><p class="num">3–10×</p><p>More error energy in the subspace a VGG-16 layer keeps than in a random subspace of the same size.</p></div>
+    <div class="fact"><p class="num">0.4%</p><p>Median change of the per-layer amplification when it is measured again on held-out images.</p></div>
+  </div>
+</section>
+
+<!-- ================================================================ problem -->
+<section class="band" id="problem">
+  <div class="wrap">
+    <h2>Worst-case bounds say a compressed network should blow up</h2>
+    <div class="split">
+      <div class="prose">
+        <p>Low-rank compression replaces each weight matrix $W\in\R^{d\times p}$ by a rank-$r$ matrix $\What$, stored as two thin factors: $r(d+p)$ numbers instead of $dp$. Post-training methods such as SVD-LLM choose $\What$ from a small calibration batch $X$, so that the response of the layer changes as little as possible:</p>
+        $$\What\in\arg\min_{\rank Z\le r}\Fnorm{XW-XZ}.$$
+        <p>Theory for a single layer bounds this residual. In a network, though, layer $l$ receives the already perturbed output of layers $1,\dots,l-1$, so its error has two parts:</p>
+        $$Z^{(l)}-\Zhat^{(l)}=\underbrace{A^{(l-1)}\big(W^{(l)}-\What^{(l)}\big)}_{\text{new residual}}+\underbrace{\Delta^{(l-1)}\What^{(l)}}_{\text{inherited error}}.$$
+        <p>The usual way to chain the layers is the Lipschitz argument. It assumes that each layer stretches the inherited error by its largest gain $\gamma_l=\opnorm{\What^{(l)}}$, and that ReLU passes all of it. The signal only grows by $g_l=\Fnorm{A^{(l)}}/\Fnorm{A^{(l-1)}}$, so the relative error grows by $\gamma_l/g_l$ per layer, and these factors multiply:</p>
+        $$\varepsilon_L\le\sum_{l=1}^{L}\Big(\prod_{j=l+1}^{L}\frac{\gamma_j}{g_j}\Big)\frac{\delta_l}{\Fnorm{A^{(l)}}}.$$
+        <p>On VGG-16, $\gamma_l/g_l$ is 14.4 on average and never below 4.0, so twelve layers multiply to about $10^{11}$. Move the sliders: a per-layer factor above one makes the error explode, a factor below one makes it level off.</p>
+      </div>
+      <div class="panel">
+        <p class="chart-title">The relative error after each layer, when every layer adds a new residual and multiplies the error it receives</p>
+        <div class="controls">
+          <div class="slider"><label for="sim-aw">Worst-case factor per layer <output id="sim-aw-v" for="sim-aw">14.4</output></label><input type="range" id="sim-aw" min="0" max="1.5" step="0.005" value="1.1584"></div>
+          <div class="slider"><label for="sim-af">Measured factor per layer <output id="sim-af-v" for="sim-af">0.91</output></label><input type="range" id="sim-af" min="0.3" max="1.5" step="0.01" value="0.91"></div>
+          <div class="slider"><label for="sim-d">New residual per layer <output id="sim-d-v" for="sim-d">0.17</output></label><input type="range" id="sim-d" min="0.02" max="0.3" step="0.01" value="0.17"></div>
+          <div class="slider"><label for="sim-L">Number of layers <output id="sim-L-v" for="sim-L">13</output></label><input type="range" id="sim-L" min="2" max="40" step="1" value="13"></div>
+        </div>
+        <div class="controls">
+          <div class="ctl"><span>Vertical axis</span><div class="seg" id="sim-scale" role="group" aria-label="Vertical axis"><button type="button" data-v="log" aria-pressed="true">Log</button><button type="button" data-v="lin" aria-pressed="false">Linear</button></div></div>
+          <button class="btn small ghost" type="button" id="sim-reset">VGG-16 averages</button>
+        </div>
+        <div class="legend" id="sim-leg"></div>
+        <div class="fig" id="sim-fig"></div>
+        <div class="readouts" id="sim-out" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ filters -->
+<section class="band" id="filters">
+  <div class="wrap">
+    <h2>Two filters the worst case ignores</h2>
+    <p class="lead">The worst case assumes that every incoming error points along the strongest direction of the next layer, and that the nonlinearity passes it whole. Neither is true, and each failure is a filter.</p>
+
+    <div class="split rule-top">
+      <div class="prose">
+        <h3>A rank-$r$ layer only hears $r$ directions</h3>
+        <p>Each output of a layer is the inner product of its input with one column of $\What$. Whatever part of the incoming error is perpendicular to every column produces no output at all. Writing $\Pi_l$ for the projector onto the column space of $\What^{(l)}$, the layer sees only $\Delta^{(l-1)}\Pi_l$:</p>
+        $$\Delta^{(l-1)}\What^{(l)}=\big(\Delta^{(l-1)}\Pi_l\big)\What^{(l)}.$$
+        <p>A rank-$r$ layer with $N$-dimensional inputs is deaf to $N-r$ directions. In the ninth convolution of VGG-16 at half the parameters, that is 4378 of its 4608 patch directions.</p>
+        <p>If the error pointed in a random direction, the subspace would catch a fraction $r/N$ of its energy on average, so only $\sqrt{r/N}$ of its size would pass. In three dimensions a random line catches a third and a random plane two thirds. Drag the figure to turn it, and draw random subspaces to watch the average settle.</p>
+      </div>
+      <div class="panel">
+        <div class="controls">
+          <div class="ctl"><span>Subspace kept by the layer</span><div class="seg" id="cube-r" role="group" aria-label="Subspace dimension"><button type="button" data-v="1" aria-pressed="false">A line, <i>r</i> = 1</button><button type="button" data-v="2" aria-pressed="true">A plane, <i>r</i> = 2</button></div></div>
+        </div>
+        <div class="fig cube" id="cube-fig"></div>
+        <div class="btnrow">
+          <button class="btn small ghost" type="button" id="cube-z">New error direction</button>
+          <button class="btn small ghost" type="button" id="cube-s">New subspace</button>
+          <button class="btn small" type="button" id="cube-run">Draw 300 random subspaces</button>
+        </div>
+        <div class="readouts" id="cube-out" aria-live="polite"></div>
+        <p class="cap">Black: the incoming error $z$. Blue: the part $z\Pi$ the layer reads. Vermilion, dashed: the part it cannot see. Drag, or use the arrow keys, to turn the view.</p>
+      </div>
+    </div>
+
+    <div class="split rule-top">
+      <div class="prose">
+        <h3>In high dimension the random fraction is sharp, and real errors beat it</h3>
+        <p>With hundreds or thousands of input directions, almost every random subspace catches very nearly $r/N$ of the energy. Proposition&nbsp;1 uses this as a reference value: $\E[\bar\kappa_l^{\,2}]=r_l/N_{l-1}$ for a subspace in general position.</p>
+        <p>The errors of a real network are not in general position. In the ninth VGG-16 convolution the subspace that the layer keeps holds 18.5% of the error energy: 3.7 times the 5% a random subspace would catch, and about half-way to the 34% that the best possible subspace of that size could hold.</p>
+        <p>The reason is that the kept subspace is fitted to the same activations that the error perturbs, and training aligns the singular subspaces of successive layers. The filter is real but weaker than chance would suggest.</p>
+      </div>
+      <div class="panel">
+        <div class="controls">
+          <div class="ctl"><span>Example</span><div class="seg" id="mc-preset" role="group" aria-label="Example layer"><button type="button" data-v="toy" aria-pressed="false">3D toy</button><button type="button" data-v="c2" aria-pressed="false">VGG conv 2</button><button type="button" data-v="c9" aria-pressed="true">VGG conv 9</button></div></div>
+        </div>
+        <div class="controls">
+          <div class="slider"><label for="mc-N"><span>Input dimension <i>N</i></span> <output id="mc-N-v" for="mc-N">4608</output></label><input type="range" id="mc-N" min="0.477" max="3.914" step="0.001" value="3.6636"></div>
+          <div class="slider"><label for="mc-r"><span>Rank <i>r</i></span> <output id="mc-r-v" for="mc-r">230</output></label><input type="range" id="mc-r" min="1" max="4608" step="1" value="230"></div>
+        </div>
+        <div class="legend" id="mc-leg"></div>
+        <div class="fig" id="mc-fig"></div>
+        <div class="btnrow"><button class="btn small" type="button" id="mc-draw">Draw 400 new subspaces</button></div>
+        <div class="readouts" id="mc-out" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="split rule-top">
+      <div class="prose">
+        <h3>ReLU erases the error on units that are off</h3>
+        <p>Where a unit is inactive in both networks, ReLU outputs zero in both, and the error on that unit disappears. If a share $s$ of the units is active and the error is spread evenly, about $\sqrt s$ of its size survives. Max-pooling also drops the error at every position that is not the maximum of its window.</p>
+        <p>The paper measures the surviving fraction as the activation gating $\theta_l$. On VGG-16 it lies between 0.12 and 0.59 from layer 2 on, lowest at the layers followed by pooling.</p>
+      </div>
+      <div class="panel">
+        <div class="controls">
+          <div class="slider"><label for="relu-s">Share of active units <output id="relu-s-v" for="relu-s">40%</output></label><input type="range" id="relu-s" min="0.05" max="0.95" step="0.05" value="0.4"></div>
+          <button class="btn small ghost" type="button" id="relu-new">New sample</button>
+        </div>
+        <div class="fig short" id="relu-fig"></div>
+        <div class="readouts" id="relu-out" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ theory -->
+<section class="band deep" id="theory">
+  <div class="wrap">
+    <h2>The result: each layer multiplies the error by measured factors, not worst-case ones</h2>
+    <div class="split">
+      <div class="thm">
+        <h3>Theorem 1 (filtered propagation)</h3>
+        <p class="muted">Point at a symbol to see what it means.</p>
+        $$\htmlClass{sym-eps}{\varepsilon_l}\;\le\;\htmlClass{sym-dt}{\tilde\delta_l}+\htmlClass{sym-alpha}{\alpha_l}\,\varepsilon_{l-1},\qquad \alpha_l=\frac{\htmlClass{sym-theta}{\theta_l}\,\htmlClass{sym-gamma}{\gamma_l}\,\htmlClass{sym-kappa}{\kappa_l}}{\htmlClass{sym-g}{g_l}},$$
+        $$\varepsilon_L\;\le\;\sum_{l=1}^{L}\Big(\prod_{j=l+1}^{L}\alpha_j\Big)\tilde\delta_l .$$
+        <dl class="syms">
+          <dt>$\varepsilon_l$</dt><dd>relative error after layer $l$, $\Fnorm{\Delta^{(l)}}/\Fnorm{A^{(l)}}$</dd>
+          <dt>$\tilde\delta_l$</dt><dd>new residual of layer $l$, $\theta_l\Fnorm{A^{(l-1)}(W^{(l)}-\What^{(l)})}/\Fnorm{A^{(l)}}$</dd>
+          <dt>$\gamma_l$</dt><dd>worst-case gain of the compressed layer, $\opnorm{\What^{(l)}}$</dd>
+          <dt>$g_l$</dt><dd>gain of the clean signal, $\Fnorm{A^{(l)}}/\Fnorm{A^{(l-1)}}$</dd>
+          <dt>$\kappa_l$</dt><dd>subspace transmission: the share of the worst case the layer actually passes, $\Fnorm{\Delta^{(l-1)}\What^{(l)}}/(\gamma_l\Fnorm{\Delta^{(l-1)}})$</dd>
+          <dt>$\theta_l$</dt><dd>activation gating: the share of the error that survives ReLU and pooling</dd>
+        </dl>
+      </div>
+      <div class="prose">
+        <p><b>In words.</b> A layer multiplies the relative error it receives by $\alpha_l$: how much it actually amplifies the error, $\theta_l\kappa_l\gamma_l$, over how much it amplifies the signal, $g_l$. Then it adds its own residual. Setting $\kappa_l=\theta_l=1$ gives back the Lipschitz bound, so the comparison shows exactly which worst-case factor fails, and by how much.</p>
+        <p><b>A diagnostic.</b> $\kappa_l$ and $\theta_l$ are measured on the compressed network, so the bound is a posteriori. Its only slack is one triangle inequality per layer, and the coefficients measured on calibration images hold on new images.</p>
+        <details>
+          <summary>Proof in four lines</summary>
+          <div>
+            <p>Split the pre-activation error: $Z^{(l)}-\Zhat^{(l)}=A^{(l-1)}(W^{(l)}-\What^{(l)})+\Delta^{(l-1)}\What^{(l)}$. The triangle inequality and the definition of $\kappa_l$ give $\Fnorm{Z^{(l)}-\Zhat^{(l)}}\le\delta_l+\gamma_l\kappa_l\Fnorm{\Delta^{(l-1)}}$, and the definition of $\theta_l$ gives $\Fnorm{\Delta^{(l)}}=\theta_l\Fnorm{Z^{(l)}-\Zhat^{(l)}}$ exactly. Divide by $\Fnorm{A^{(l)}}$ and use $\Fnorm{A^{(l-1)}}/\Fnorm{A^{(l)}}=1/g_l$. Unroll from $\varepsilon_0=0$.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="cols3 rule-top" style="border-color: color-mix(in srgb, var(--on-deep) 22%, transparent)">
+      <div>
+        <h3>Proposition 1: the layer passes at most what it can see</h3>
+        $$\kappa_l\;\le\;\bar\kappa_l=\frac{\Fnorm{\Delta^{(l-1)}\Pi_l}}{\Fnorm{\Delta^{(l-1)}}}.$$
+        <p>This always holds. For a subspace drawn at random, independently of the error, $\E\big[\bar\kappa_l^{\,2}\big]=r_l/N_{l-1}$: a reference point, not a bound.</p>
+        <details>
+          <summary>Proof</summary>
+          <div><p>$\What=\Pi\What$, so $\Delta\What=(\Delta\Pi)\What$ and $\Fnorm{\Delta\What}\le\Fnorm{\Delta\Pi}\opnorm{\What}$. For a random subspace, $\E[\Pi]$ commutes with every rotation, so $\E[\Pi]=cI$, and $\tr\Pi=r$ gives $c=r/N$. Apply this to each row of $\Delta$.</p></div>
+        </details>
+      </div>
+      <div>
+        <h3>Corollary 1: depth stops mattering when every $\alpha_l<1$</h3>
+        <p>If $\alpha_l\le\beta&lt;1$ at every layer, then whatever the depth</p>
+        $$\varepsilon_L\;\le\;\frac{\max_l\tilde\delta_l}{1-\beta}.$$
+        <p>The condition $\theta_l\kappa_l\gamma_l&lt;g_l$ says that the layer amplifies the error less than the signal; the signal need not shrink. Without the filters it would read $\gamma_l&lt;g_l$, which essentially never holds: on VGG-16, $\gamma_l/g_l\ge4.0$ at every layer.</p>
+      </div>
+      <div>
+        <h3>On VGG-16, close to the edge</h3>
+        <p>$\alpha_l&lt;1$ at 10 of the 12 layers that matter, and the two others sit at 1.10 and 1.002. The paper therefore sums Eq.&nbsp;(4) directly. The mean amplification is 0.91, while the clean signal keeps its size: the product of the $g_l$ over the 13 layers is 0.50.</p>
+        <p class="muted">Corollary 1 needs every layer below one; the unrolled sum does not.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ VGG-16 -->
+<section class="band" id="vgg">
+  <div class="wrap">
+    <h2>On VGG-16 the bound stays within 3.3 times the error</h2>
+    <p class="lead">The paper compresses the 13 convolutions of an ImageNet-trained VGG-16 from 128 calibration images and measures every quantity of Theorem 1, layer by layer. Convolutions are compressed as matrices acting on image patches, so a layer with $C$ input channels and $3\times3$ kernels has $N=9C$ input directions.</p>
+    <div class="controls" style="margin-top: 24px">
+      <div class="ctl"><span>Parameters kept, $\rho$</span><div class="seg" id="vgg-rho" role="group" aria-label="Parameter budget"><button type="button" data-v="0.5" aria-pressed="true">50%</button><button type="button" data-v="0.3" aria-pressed="false">30%</button><button type="button" data-v="0.15" aria-pressed="false">15%</button></div></div>
+      <div class="ctl"><span>Compressor</span><div class="seg" id="vgg-meth" role="group" aria-label="Compressor"><button type="button" data-v="whitened" aria-pressed="true">Covariance-weighted</button><button type="button" data-v="diag" aria-pressed="false">Diagonal</button><button type="button" data-v="agnostic" aria-pressed="false">Plain SVD</button></div></div>
+    </div>
+    <div class="stats" id="vgg-stats" aria-live="polite"></div>
+
+    <div class="split">
+      <div>
+        <p class="chart-title">The bound tracks the measured error; the Lipschitz bound does not</p>
+        <p class="chart-sub">Relative error by layer, log scale</p>
+        <div class="legend" id="vgg-b-leg"></div>
+        <div class="fig tall" id="vgg-b-fig"></div>
+      </div>
+      <div>
+        <p class="chart-title">Every factor of Theorem 1 is far below the 1 that Eq. (1) assumes</p>
+        <p class="chart-sub">Transmission coefficients by layer; click a legend entry to show or hide it</p>
+        <div class="legend" id="vgg-a-leg"></div>
+        <div class="fig tall" id="vgg-a-fig"></div>
+      </div>
+    </div>
+
+    <div class="split rule-top">
+      <div>
+        <p class="chart-title">Per-layer amplification: worst case against measured</p>
+        <p class="chart-sub">Log scale; above the line at 1 the relative error grows</p>
+        <div class="legend" id="vgg-c-leg"></div>
+        <div class="fig" id="vgg-c-fig"></div>
+      </div>
+      <div class="panel" id="vgg-insp" aria-live="polite"></div>
+    </div>
+
+    <details style="margin-top: 32px">
+      <summary>All per-layer values for this budget and compressor</summary>
+      <div class="scroll" id="vgg-table"></div>
+    </details>
+    <p class="cap">The bound and the coefficients are computed on the 128 calibration images. Measured again on four disjoint sets of 128 held-out images, $\alpha_l$ changes by 0.4% (median), $\kappa_l$ and $\theta_l$ by 0.6%, and the calibration-set bound exceeds the held-out error by 3.0 to 3.5 times for every compressor and budget. Compressing from a second, disjoint calibration set changes $\alpha_l$ by 0.5%.</p>
+  </div>
+</section>
+
+<!-- ================================================================ alignment -->
+<section class="band" id="alignment" style="padding-top: 0">
+  <div class="wrap rule-top" style="margin-top: 0">
+    <h2>The error is not random: convolutions keep 3 to 10 times more of it than chance</h2>
+    <div class="split">
+      <div class="prose">
+        <p>The paper measures the alignment $\mu_l=\bar\kappa_l^{\,2}/(r_l/N_{l-1})$: how many times more error energy the subspace a layer keeps holds than a random subspace of the same size. It is 1 on average in general position.</p>
+        <p>In the VGG-16 convolutions the median $\mu_l$ is 3.0, 5.7 and 9.6 at 50%, 30% and 15% of the parameters: as the rank shrinks, the kept subspace still catches about the same share of the error. In the linear layers of two language models, Qwen2.5-0.5B and Llama-3.2-1B-Instruct, the median stays between 1.0 and 1.2.</p>
+        <p>So the random-subspace rate $\sqrt{r/N}$ is a good guide for transformer layers and an optimistic one for convolutions. A bound that could be computed before compression, and used to choose the ranks, would need a model of $\mu_l$; the paper leaves it open.</p>
+      </div>
+      <div>
+        <p class="chart-title">Alignment of the propagated error with the kept subspace, one dot per layer or matrix</p>
+        <p class="chart-sub">Log scale; the dashed line is a random subspace</p>
+        <div class="legend" id="align-leg"></div>
+        <div class="fig tall" id="align-fig"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ estimator -->
+<section class="band" id="estimator" style="padding-top: 0">
+  <div class="wrap rule-top" style="margin-top: 0">
+    <h2>The SVD-LLM estimator never amplifies more than the layer it replaces</h2>
+    <div class="split">
+      <div class="prose">
+        <p>The compressor studied is the covariance-weighted truncated SVD of SVD-LLM and CARE; the paper analyses it rather than proposing it. With the calibration Gram matrix factored as $X^{\top}X=B^{\top}B$ (Cholesky), $\What=B^{-1}[BW]_r$ minimizes $\Fnorm{XW-XZ}$ over rank-$r$ matrices $Z$. In practice $B^{\top}B=X^{\top}X+\tau I$ with a small damping $\tau$.</p>
+        <p><b>Lemma 1.</b> For every invertible $B$, $\What=B^{-1}[BW]_r=W\,Q_rQ_r^{\top}$, where $Q_r$ holds the $r$ leading right singular vectors of $BW$. Hence $\opnorm{\What}\le\opnorm{W}$.</p>
+        <div class="flow" aria-label="The compressed layer is the original layer followed by a projection">
+          <span class="node">$x$</span><span class="arr" aria-hidden="true">→</span>
+          <span class="node">original<br>layer $W$</span><span class="arr" aria-hidden="true">→</span>
+          <span class="node hl">keep $r$ output<br>directions</span><span class="arr" aria-hidden="true">→</span>
+          <span class="node">$x\What$</span>
+        </div>
+        <p>The compressed layer is the original one followed by a projection, which never lengthens a vector; $B$ only decides which $r$ directions are kept. Plain SVD, diagonal weighting as in ASVD, covariance weighting and its sequential variant are all of this form, so none of them can make a layer amplify errors more than it did before compression.</p>
+        <p><b>Proposition 2.</b> On the calibration data the compressed response is the best rank-$r$ approximation of the original one, $X\What=[XW]_r$: its $r$ largest singular values are kept exactly. The damping lowers them by at most $\tau\opnorm{W}^2$ in squared value.</p>
+      </div>
+      <div class="panel">
+        <p class="chart-title">Why the data matter: two strongly correlated inputs, compressed to rank 1</p>
+        <p class="chart-sub">$W=\begin{pmatrix}1&amp;2\\1&amp;-2\end{pmatrix}$: output 1 is $x_1+x_2$, output 2 is $2(x_1-x_2)$. Plain SVD keeps output 2, whose weights are larger; the covariance-weighted estimator keeps whichever output carries more energy on the data.</p>
+        <div class="controls">
+          <div class="slider"><label for="corr-c"><span>Correlation of $x_1$ and $x_2$</span> <output id="corr-c-v" for="corr-c">0.98</output></label><input type="range" id="corr-c" min="-0.9" max="0.99" step="0.01" value="0.98"></div>
+        </div>
+        <div class="split even" style="gap: 20px">
+          <div class="fig short" id="corr-fig"></div>
+          <div class="bars" id="corr-bars" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ calibration -->
+<section class="band" id="calibration" style="padding-top: 0">
+  <div class="wrap rule-top" style="margin-top: 0">
+    <h2>Calibrating on compressed activations helps language models, and compensation helps ResNets only at tight budgets</h2>
+    <p class="lead">Layer $l$ can be fitted to the clean input $A=A^{(l-1)}$ of the original network, or to the input $\Ahat=\Ahat^{(l-1)}$ it actually receives once layers $1,\dots,l-1$ are compressed. The paper compares three rank-$r$ least-squares fits.</p>
+    <div class="schemes">
+      <div class="scheme s-cob"><h3>One-shot</h3><p class="fit">fit $AM\approx AW$</p><p>Minimizes the new residual at the clean input and ignores the inherited error. Of the form $B^{-1}[BW]_r$, so $\gamma_l$ cannot grow.</p></div>
+      <div class="scheme s-teal"><h3>Sequential</h3><p class="fit">fit $\Ahat M\approx\Ahat W$</p><p>Imitates the layer on the inputs it will really see. Same form, so $\gamma_l$ cannot grow; only the kept subspace changes.</p></div>
+      <div class="scheme s-verm"><h3>Compensating</h3><p class="fit">fit $\Ahat M\approx AW$</p><p>Aims at the clean output, so on the calibration data it can cancel upstream error. It divides by small singular values of $\Ahat$: $\gamma_l$ can grow and amplify whatever it fails to cancel.</p></div>
+    </div>
+    <p class="prose" style="margin-bottom: 28px">The paper predicts that compensation helps only below a crossover budget, where there is enough upstream error to cancel, and that more norm inflation moves the crossover to tighter budgets or removes it.</p>
+
+    <div class="split even">
+      <div>
+        <p class="chart-title">ImageNet top-1 accuracy of ResNets, no fine-tuning</p>
+        <div class="controls">
+          <div class="seg" id="rn-model" role="group" aria-label="ResNet model"><button type="button" data-v="ResNet-18" aria-pressed="true">ResNet-18</button><button type="button" data-v="ResNet-34" aria-pressed="false">ResNet-34</button><button type="button" data-v="ResNet-50" aria-pressed="false">ResNet-50</button></div>
+          <div class="seg" id="rn-view" role="group" aria-label="Comparison"><button type="button" data-v="cal" aria-pressed="true">Calibration</button><button type="button" data-v="comp" aria-pressed="false">Compressors</button></div>
+        </div>
+        <div class="legend" id="rn-leg"></div>
+        <div class="fig" id="rn-fig"></div>
+        <p class="cap" id="rn-note"></p>
+      </div>
+      <div>
+        <p class="chart-title">WikiText-2 perplexity of two language models, all linear layers compressed</p>
+        <div class="controls">
+          <div class="seg" id="lm-model" role="group" aria-label="Language model"><button type="button" data-v="Qwen2.5-0.5B" aria-pressed="true">Qwen2.5-0.5B</button><button type="button" data-v="Llama-3.2-1B-Instruct" aria-pressed="false">Llama-3.2-1B</button></div>
+          <div class="seg" id="lm-view" role="group" aria-label="Comparison"><button type="button" data-v="cal" aria-pressed="true">Calibration</button><button type="button" data-v="comp" aria-pressed="false">Compressors</button></div>
+        </div>
+        <div class="legend" id="lm-leg"></div>
+        <div class="fig" id="lm-fig"></div>
+        <p class="cap" id="lm-note"></p>
+      </div>
+    </div>
+
+    <div class="split rule-top">
+      <div class="prose">
+        <h3>The damping matters for language models only</h3>
+        <p>Compensating calibration is a regression from $\Ahat$ to $AW$, and the damping $\tau$ penalizes the large weights it would otherwise need. On ResNet-18 the damping barely changes the result. On Qwen2.5-0.5B it changes the perplexity fifteen-fold, yet every setting stays far above one-shot calibration, whose $\bar\gamma$ is at most 1 by Lemma 1.</p>
+      </div>
+      <div class="scroll" id="damp-table"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ scope -->
+<section class="band" id="scope" style="padding-top: 0">
+  <div class="wrap rule-top" style="margin-top: 0">
+    <h2>What the analysis covers, and what it leaves open</h2>
+    <ul class="scope">
+      <li><b>A diagnostic, not a guarantee before compression.</b> $\kappa_l$ and $\theta_l$ come from the compressed network. Replacing them by $\sqrt{r_l/N_{l-1}}$ and the share of active ReLUs gives a bound that can be computed in advance, but it underestimates $\alpha_l$ at 10 of the 12 layers at 15% of the parameters.</li>
+      <li><b>Plain chains.</b> The bound is stated and tested for a chain of layers, the VGG-16 convolution stack. Skip connections in ResNets and transformers pass the error unfiltered; there the experiments compare estimators and calibration schemes.</li>
+      <li><b>Convolutions and transformers differ.</b> The random-subspace rate is optimistic for convolutions, where the median alignment is 3 to 10, and close to the measurement for transformer linear layers, where it is 1.0 to 1.2.</li>
+      <li><b>Adapters.</b> In LoRA-style adapters only the low-rank branch filters the incoming error; the frozen full-rank path passes all of it.</li>
+    </ul>
+    <div style="margin-top: 36px">
+      <details>
+        <summary><span>Is the compression method new?</span></summary>
+        <div><p>No. The covariance-weighted truncated SVD is used by SVD-LLM and CARE, and Zhang and Saab analysed it for a single layer. The paper contributes the analysis across layers (Theorem 1, Propositions 1 and 2, Corollary 1, Lemma 1), the measurements, and the comparison of calibration schemes.</p></div>
+      </details>
+      <details>
+        <summary><span>What does Theorem 1 add, if $\kappa_l$ and $\theta_l$ are measured?</span></summary>
+        <div><p>It is an exact accounting of the error with a single inequality per layer, so comparing it with Eq. (1) shows which worst-case factor fails and by how much: on VGG-16, $\kappa_l$ averages 0.25 and $\theta_l$ 0.37 where Eq. (1) assumes 1. Proposition 1 then ties $\kappa_l$ to the geometry of the layer, and the held-out experiments show that the coefficients do not depend on the particular calibration images.</p></div>
+      </details>
+      <details>
+        <summary><span>How are convolutions handled?</span></summary>
+        <div><p>A convolution is compressed as its kernel reshaped to $W\in\R^{Ck^2\times C'}$, acting on the matrix of image patches (im2col), with the Gram matrix of the patches. Theorem 1 is applied on feature maps, with $\gamma_l$ the operator norm of the compressed convolution on feature maps, computed by power iteration. Proposition 1 is applied to the patches and gives $\kappa_l\le c_l\bar\kappa_l$, where $c_l\in[1.11,1.54]$ accounts for the overlap of patches.</p></div>
+      </details>
+      <details>
+        <summary><span>How can I reproduce the numbers?</span></summary>
+        <div><p>The <a href="https://github.com/vantienpham/subspace-filtered-propagation">code repository</a> contains the experiment scripts, the raw results, and the script that generates every number, table and figure of the paper. The figures on this page are drawn from the same result files.</p></div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ cite -->
+<section class="band facts" id="cite">
+  <div class="wrap split">
+    <div>
+      <h2>Read, run, cite</h2>
+      <p style="max-width: 32em">The paper is in <cite>IEEE Signal Processing Letters</cite>, volume 33 (2026). The code reproduces every table and figure from the raw results.</p>
+      <div class="btnrow">
+        <a class="btn" href="https://ieeexplore.ieee.org/document/11770301">Read on IEEE Xplore</a>
+        <a class="btn ghost" href="https://github.com/vantienpham/subspace-filtered-propagation" style="border-color: var(--on-verm); color: var(--on-verm)">Code and results</a>
+      </div>
+    </div>
+    <div>
+<pre id="bibtex" style="background: var(--bg); color: var(--ink)">@article{pham2026subspace,
+  author  = {Pham, Van Tien},
+  title   = {Subspace-Filtered Error Propagation in Deep
+             Low-Rank Compressed Networks},
+  journal = {IEEE Signal Processing Letters},
+  year    = {2026},
+  volume  = {33},
+  pages   = {4416--4420},
+  doi     = {10.1109/LSP.2026.3749562}
+}</pre>
+      <div class="copyrow">
+        <button class="btn small" type="button" id="copy-bib">Copy BibTeX</button>
+        <button class="btn small ghost" type="button" id="copy-txt" style="border-color: var(--on-verm); color: var(--on-verm)">Copy citation</button>
+        <span class="copied" id="copy-msg" role="status" style="color: var(--on-verm)"></span>
+      </div>
+      <p id="cite-text" class="sr">V. T. Pham, “Subspace-filtered error propagation in deep low-rank compressed networks,” IEEE Signal Processing Letters, vol. 33, pp. 4416–4420, 2026, doi: 10.1109/LSP.2026.3749562.</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="band deep foot">
+  <div class="wrap">
+    <div>
+      <p><b>Van Tien Pham</b>, Faculty of Information Technology, Ton Duc Thang University, Ho Chi Minh City, Vietnam. Contact: <a href="mailto:phamvantien@tdtu.edu.vn">phamvantien@tdtu.edu.vn</a>.</p>
+      <p class="muted">The figures on this page are drawn from the experiment results in the code repository. Code under the MIT license.</p>
+    </div>
+    <div class="links">
+      <a href="https://doi.org/10.1109/LSP.2026.3749562">doi:10.1109/LSP.2026.3749562</a>
+      <a href="https://orcid.org/0000-0003-3890-7188">ORCID 0000-0003-3890-7188</a>
+      <a href="https://github.com/vantienpham/subspace-filtered-propagation">Code repository</a>
+      <a href="https://github.com/subspace-filtered-propagation/subspace-filtered-propagation.github.io">Source of this website</a>
+    </div>
+  </div>
+</footer>
+
+<noscript><p class="band">The interactive figures need JavaScript; the text above is complete without them.</p></noscript>
+
+<script defer src="assets/vendor/katex/katex.min.js"></script>
+<script defer src="assets/vendor/katex/auto-render.min.js"></script>
+<script defer src="assets/js/data.js"></script>
+<script defer src="assets/js/charts.js"></script>
+<script defer src="assets/js/app.js"></script>
+</body>
+</html>

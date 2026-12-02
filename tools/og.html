@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>og</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<style>
+html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #fff; color: #141211; }
+.card { position: relative; width: 1200px; height: 630px; }
+.t { position: absolute; left: 64px; top: 56px; width: 640px; }
+.t h1 { font-size: 60px; line-height: 1.02; max-width: none; }
+.t p { font-size: 24px; margin: 22px 0 0; color: #57514d; line-height: 1.35; }
+svg { position: absolute; left: 0; top: 0; }
+</style></head>
+<body><div class="card">
+<svg id="c" width="1200" height="630"></svg>
+<div class="t"><h1>Subspace-Filtered Error Propagation in Deep Low-Rank Compressed Networks</h1>
+<p>Van Tien Pham<br><i>IEEE Signal Processing Letters</i>, 2026</p></div>
+</div>
+<script src="../assets/js/data.js"></script>
+<script>
+(function () {
+  var r = D = window.SFP_DATA.vgg.runs['0.5'].whitened, n = 13, svg = document.getElementById('c');
+  var x0 = 70, x1 = 1060, y0 = 40, y1 = 590, lo = 0.04, hi = 1e15;
+  function xs(l) { return x0 + (l - 1) / (n - 1) * (x1 - x0); }
+  function ys(v) { return y1 - (Math.log10(v) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo)) * (y1 - y0); }
+  var top = [], bot = [];
+  for (var i = 1; i <= n; i++) { top.push(xs(i) + ',' + ys(r.b1[i - 1])); bot.unshift(xs(i) + ',' + ys(r.b4[i - 1])); }
+  var s = '<polygon points="' + top.concat(bot).join(' ') + '" fill="#f04a1a"/>';
+  var path = function (a, c, w) { return '<path d="' + a.map(function (v, i) { return (i ? 'L' : 'M') + xs(i + 1) + ',' + ys(v); }).join('') + '" fill="none" stroke="' + c + '" stroke-width="' + w + '"/>'; };
+  s += path(r.eps, '#141211', 3) + path(r.b4, '#2457e6', 5);
+  s += '<text x="1040" y="' + (ys(1e9) + 6) + '" text-anchor="end" style="font:800 46px \'Sofia Sans Condensed\';fill:#120d0b;stroke:none">5.6 × 10<tspan dy="-18" font-size="30">11</tspan></text>';
+  s += '<text x="1040" y="' + (ys(1e9) + 36) + '" text-anchor="end" style="font:500 22px \'Instrument Sans\';fill:#120d0b;stroke:none">worst-case bound at layer 13</text>';
+  s += '<text x="1072" y="' + (ys(1.77) + 4) + '" style="font:700 22px \'Instrument Sans\';fill:#141211;stroke:none">1.77</text>';
+  s += '<text x="1072" y="' + (ys(0.53) + 22) + '" style="font:700 22px \'Instrument Sans\';fill:#141211;stroke:none">0.53</text>';
+  s += '<text x="1122" y="' + (ys(1.77) + 4) + '" style="font:400 18px \'Instrument Sans\';fill:#57514d;stroke:none">bound</text>';
+  s += '<text x="1122" y="' + (ys(0.53) + 22) + '" style="font:400 18px \'Instrument Sans\';fill:#57514d;stroke:none">true</text>';
+  svg.innerHTML = s;
+})();
+</script>
+</body></html>
